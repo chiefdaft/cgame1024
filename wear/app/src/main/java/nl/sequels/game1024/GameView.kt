@@ -5,12 +5,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -29,6 +31,9 @@ class GameView(context: Context, private val game: Game, private val listener: L
         const val SLIDE_END = 0.6f           // fraction of the animation spent sliding
         const val ANIM_MS = 180L
         const val ROT_STEP = 1f              // accumulated bezel scroll needed for one quarter turn
+        const val BOARD = 0.70f              // board side as a fraction of the screen
+        const val ARC_RADIUS = 0.43f         // turn indicator, fraction of the screen
+        const val ARC_HALF = 18f             // degrees above and below three o'clock
         val COLORS = intArrayOf(
             0, 0xFF00FFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6E6E6.toInt(), 0xFFFF3B3B.toInt(),
             0xFF3BFF3B.toInt(), 0xFFFF7F00.toInt(), 0xFF4A6BFF.toInt(), 0xFFA020A0.toInt(),
@@ -46,6 +51,12 @@ class GameView(context: Context, private val game: Game, private val listener: L
         textAlign = Paint.Align.CENTER
     }
     private val rect = RectF()
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = GOLD
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val head = Path()
 
     // animation state of the last move
     private var slides: List<Game.Slide> = emptyList()
@@ -82,7 +93,7 @@ class GameView(context: Context, private val game: Game, private val listener: L
         canvas.drawColor(Color.BLACK)
 
         // A square board that fits inside the round display with room for score above and below.
-        val side = d * 0.70f
+        val side = d * BOARD
         left = (w - side) / 2
         top = (h - side) / 2
         gap = side * 0.03f
@@ -133,8 +144,33 @@ class GameView(context: Context, private val game: Game, private val listener: L
         text.textSize = d * 0.065f
         drawCentered(canvas, "BEST ${game.best}", w / 2, top + side + (h - top - side) / 2)
 
+        drawTurnIndicator(canvas, w / 2, h / 2, d)
+
         if (game.over) drawOverlay(canvas, "GAME OVER", "Tap to restart", d)
         else if (game.won) drawOverlay(canvas, "YOU WIN!", "Tap to continue", d)
+    }
+
+    /** Curved double arrow right of the board, for turning the outer ring without a bezel. */
+    private fun drawTurnIndicator(canvas: Canvas, cx: Float, cy: Float, d: Float) {
+        val radius = d * ARC_RADIUS
+        arc.strokeWidth = d * 0.018f
+        rect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        canvas.drawArc(rect, -ARC_HALF, ARC_HALF * 2, false, arc)
+
+        fill.color = GOLD
+        for (end in intArrayOf(-1, 1)) {                    // -1 = top arrowhead, 1 = bottom
+            val a = Math.toRadians((end * ARC_HALF).toDouble())
+            val rx = cos(a).toFloat()                       // unit vector away from the centre
+            val ry = sin(a).toFloat()
+            val x = cx + radius * rx
+            val y = cy + radius * ry
+            head.reset()
+            head.moveTo(x - ry * end * d * 0.045f, y + rx * end * d * 0.045f)
+            head.lineTo(x + rx * d * 0.03f, y + ry * d * 0.03f)
+            head.lineTo(x - rx * d * 0.03f, y - ry * d * 0.03f)
+            head.close()
+            canvas.drawPath(head, fill)
+        }
     }
 
     private fun drawTile(canvas: Canvas, v: Int, col: Float, row: Float, scale: Float) {
@@ -208,7 +244,18 @@ class GameView(context: Context, private val game: Game, private val listener: L
                 val dx = e.x - downX
                 val dy = e.y - downY
                 val min = min(width, height) * 0.08f
-                if (abs(dx) < min && abs(dy) < min) { tap(); performClick() }
+                val d = min(width, height).toFloat()
+                val boardRight = (width + d * BOARD) / 2
+                val nearArc = abs(downY - height / 2f) < d * 0.22f
+                if (abs(dx) < min && abs(dy) < min) {
+                    // tap on the upper arrow turns counter-clockwise, on the lower one clockwise
+                    if (!game.over && !game.won && nearArc && downX > boardRight - d * 0.05f)
+                        rotate(clockwise = downY > height / 2f)
+                    else tap()
+                    performClick()
+                }
+                // a vertical swipe along the arc turns the ring the way the finger goes
+                else if (nearArc && downX > boardRight && abs(dy) > abs(dx)) rotate(clockwise = dy > 0)
                 else if (abs(dx) > abs(dy)) play(if (dx > 0) Dir.RIGHT else Dir.LEFT)
                 else play(if (dy > 0) Dir.DOWN else Dir.UP)
             }
