@@ -42,6 +42,25 @@ class GameTest {
         assertNotNull(res)
     }
 
+    @Test fun savedGameResumesWhereItWas() {
+        val a = Game()
+        setGrid(a, arrayOf(intArrayOf(9, 9, 0, 0), IntArray(4), IntArray(4), intArrayOf(0, 0, 0, 3)))
+        a.move(Dir.LEFT)
+        val b = Game()
+        assertTrue(b.restore(a.save()))
+        assertEquals(a.save(), b.save())
+        assertEquals(1024, b.score)
+        assertTrue(b.won)
+    }
+
+    @Test fun unusableSaveIsIgnored() {
+        val g = Game()
+        val before = g.save()
+        assertFalse(g.restore("nonsense"))
+        assertFalse(g.restore("1,2,3"))
+        assertEquals(before, g.save())
+    }
+
     @Test fun clockwiseTurnMovesOuterRingOnly() {
         val g = Game()
         val rows = Array(4) { IntArray(4) }

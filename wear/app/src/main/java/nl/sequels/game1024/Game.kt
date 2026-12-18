@@ -56,6 +56,23 @@ class Game(val n: Int = 4, private val rnd: Random = Random.Default) {
         spawn(); spawn()
     }
 
+    /** The running game as text: the tiles row by row, then score, won and keepPlaying. */
+    fun save(): String =
+        (grid.flatMap { it.asList() } + listOf(score, if (won) 1 else 0, if (keepPlaying) 1 else 0)).joinToString(",")
+
+    /** Resumes a [save]d game; returns false (leaving the game as it is) when the text is unusable. */
+    fun restore(saved: String): Boolean {
+        val v = saved.split(",").map { it.toIntOrNull() ?: return false }
+        if (v.size != n * n + 3 || v.any { it < 0 }) return false
+        grid = Array(n) { r -> IntArray(n) { c -> v[r * n + c] } }
+        score = v[n * n]
+        if (score > best) best = score
+        won = v[n * n + 1] == 1
+        keepPlaying = v[n * n + 2] == 1
+        over = !won && !canMove()
+        return true
+    }
+
     fun continueAfterWin() { won = false; keepPlaying = true }
 
     private fun spawn(): Pair<Int, Int>? {

@@ -8,9 +8,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -24,7 +26,7 @@ class GameView(context: Context, private val game: Game, private val listener: L
         fun onRotate()
         fun onWin()
         fun onGameOver()
-        fun onBestChanged(best: Int)
+        fun onExit()
     }
 
     private companion object {
@@ -75,6 +77,17 @@ class GameView(context: Context, private val game: Game, private val listener: L
     private var cell = 0f
 
     private var rotAcc = 0f
+
+    // Swipes are game moves, so a long press is the way out of the app.
+    private var askExit = false
+    private var longPressed = false
+    private val exitButton = RectF()
+    private val longPress = Runnable {
+        longPressed = true
+        askExit = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        invalidate()
+    }
 
     init { isFocusable = true; isFocusableInTouchMode = true }
 
@@ -148,6 +161,22 @@ class GameView(context: Context, private val game: Game, private val listener: L
 
         if (game.over) drawOverlay(canvas, "GAME OVER", "Tap to restart", d)
         else if (game.won) drawOverlay(canvas, "YOU WIN!", "Tap to continue", d)
+
+        if (askExit) drawExit(canvas, d)
+    }
+
+    private fun drawExit(canvas: Canvas, d: Float) {
+        fill.color = 0xE6000000.toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+        fill.color = ORANGE
+        exitButton.set(width / 2f - d * 0.27f, height / 2f - d * 0.11f, width / 2f + d * 0.27f, height / 2f + d * 0.11f)
+        canvas.drawRoundRect(exitButton, d * 0.11f, d * 0.11f, fill)
+        text.color = Color.BLACK
+        text.textSize = d * 0.095f
+        drawCentered(canvas, "EXIT", width / 2f, height / 2f)
+        text.color = Color.WHITE
+        text.textSize = d * 0.058f
+        drawCentered(canvas, "Tap outside to resume", width / 2f, height * 0.74f)
     }
 
     /** Curved double arrow right of the board, for turning the outer ring without a bezel. */
@@ -216,7 +245,6 @@ class GameView(context: Context, private val game: Game, private val listener: L
 
     private fun apply(res: Game.Result?, rotation: Boolean) {
         if (res == null) return
-        val before = game.best
         slides = res.slides
         merges = res.merges
         spawn = res.spawn
@@ -224,7 +252,6 @@ class GameView(context: Context, private val game: Game, private val listener: L
         animator.start()
         if (rotation) listener.onRotate()
         if (res.merges.isNotEmpty()) listener.onMerge()
-        if (game.best != before) listener.onBestChanged(game.best)
         if (res.reachedWin) listener.onWin() else if (res.gameOver) listener.onGameOver()
     }
 
@@ -239,8 +266,25 @@ class GameView(context: Context, private val game: Game, private val listener: L
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y
+                longPressed = false
+                if (!askExit) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val slop = min(width, height) * 0.08f
+                if (abs(e.x - downX) >= slop || abs(e.y - downY) >= slop) removeCallbacks(longPress)
+            }
+            MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                if (longPressed) return true           // this release belongs to the long press
+                if (askExit) {
+                    if (exitButton.contains(e.x, e.y)) listener.onExit()
+                    else { askExit = false; invalidate() }
+                    performClick()
+                    return true
+                }
                 val dx = e.x - downX
                 val dy = e.y - downY
                 val min = min(width, height) * 0.08f
@@ -265,7 +309,7 @@ class GameView(context: Context, private val game: Game, private val listener: L
 
     /** Rotary bezel (Galaxy Watch Classic): clockwise / counter-clockwise quarter turn of the outer ring. */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_SCROLL && e.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
+        if (!askExit && e.action == MotionEvent.ACTION_SCROLL && e.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
             rotAcc += -e.getAxisValue(MotionEvent.AXIS_SCROLL)       // clockwise => positive
             if (abs(rotAcc) >= ROT_STEP) { rotate(rotAcc > 0); rotAcc = 0f }
             return true
