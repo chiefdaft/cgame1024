@@ -4,4 +4,6 @@
     <path android:fillColor="#FF3B3B" android:pathData="M56,30h22v22h-22z" />
     <path android:fillColor="#FF7F00" android:pathData="M30,56h22v22h-22z" />
     <path android:fillColor="#FFD700" android:pathData="M56,56h22v22h-22z" />
+    <!-- the digits 1 0 2 4, one per tile -->
+    <path android:fillColor="#0A0A0A" android:pathData="M40,35L42.6,35L42.6,47L40,47zM37,37.6L40,35L40,38L37,40.2zM63,35L71,35L71,37.6L63,37.6zM63,44.4L71,44.4L71,47L63,47zM63,35L65.6,35L65.6,47L63,47zM68.4,35L71,35L71,47L68.4,47zM37,61L45,61L45,63.6L37,63.6zM37,65.7L45,65.7L45,68.3L37,68.3zM37,70.4L45,70.4L45,73L37,73zM42.4,61L45,61L45,67L42.4,67zM37,67L39.6,67L39.6,73L37,73zM63,61L65.6,61L65.6,68.3L63,68.3zM63,65.7L71,65.7L71,68.3L63,68.3zM68.4,61L71,61L71,73L68.4,73z" />
 </vector>
