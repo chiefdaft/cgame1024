@@ -1,6 +1,6 @@
 # Game 1024: Google Play listing
 
-Category: Game > Puzzle. Price: free. No ads, no in-app purchases.
+Category: Game > Puzzle. Price: paid, € 0,52. No ads, no in-app purchases.
 
 ## App name (max 30)
 Game 1024
